@@ -1,0 +1,12 @@
+{
+  "name": "horseWin 競馬予想ダッシュボード",
+  "short_name": "horseWin",
+  "description": "レース直前のパドック評価も反映できる競馬予想ダッシュボード",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f9f9f7",
+  "theme_color": "#2a78d6",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

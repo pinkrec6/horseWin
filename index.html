@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a1a19" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)">
+<title>horseWin | 競馬予想ダッシュボード</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root {
+  --page:           #f9f9f7;
+  --surface-1:      #fcfcfb;
+  --text-primary:   #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted:     #898781;
+  --grid:           #e1e0d9;
+  --baseline:       #c3c2b7;
+  --border:         rgba(11,11,11,0.10);
+  --series-1:       #2a78d6;   /* スコアバー */
+  --series-1-track: #cde2fb;   /* バー トラック（同系の淡ステップ） */
+  --delta-good:     #006300;
+  --delta-bad:      #d03b3b;
+  --warn-bg:        #fdf3dc;
+  --warn-ink:       #7a5300;
+  --warn-edge:      #fab219;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page:           #0d0d0d;
+    --surface-1:      #1a1a19;
+    --text-primary:   #ffffff;
+    --text-secondary: #c3c2b7;
+    --text-muted:     #898781;
+    --grid:           #2c2c2a;
+    --baseline:       #383835;
+    --border:         rgba(255,255,255,0.10);
+    --series-1:       #3987e5;
+    --series-1-track: #10305c;
+    --delta-good:     #0ca30c;
+    --delta-bad:      #e66767;
+    --warn-bg:        #33280a;
+    --warn-ink:       #fdd581;
+    --warn-edge:      #fab219;
+  }
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  background: var(--page);
+  color: var(--text-primary);
+  line-height: 1.5;
+  padding-bottom: 48px;
+}
+.wrap { max-width: 680px; margin: 0 auto; padding: 0 12px; }
+
+/* ---------- ヘッダー ---------- */
+header {
+  padding: 14px 0 10px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+header h1 { font-size: 20px; font-weight: 700; }
+header h1 .sub { font-size: 12px; font-weight: 400; color: var(--text-muted); margin-left: 6px; }
+#clock { font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+/* ---------- レース選択 ---------- */
+.race-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 0 10px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.race-tabs::-webkit-scrollbar { display: none; }
+.race-tab {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.race-tab[aria-selected="true"] {
+  background: var(--series-1);
+  border-color: var(--series-1);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* ---------- カード共通 ---------- */
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+
+/* ---------- レース情報 ---------- */
+.race-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.race-title { font-size: 17px; font-weight: 700; }
+.race-meta { font-size: 12.5px; color: var(--text-secondary); margin-top: 3px; }
+.race-note { font-size: 11.5px; color: var(--text-muted); margin-top: 6px; }
+.countdown {
+  flex: 0 0 auto;
+  text-align: right;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.countdown b {
+  display: block;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.countdown.done b { color: var(--text-muted); }
+
+/* ---------- パドックバナー ---------- */
+.paddock-banner {
+  display: none;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-edge);
+  color: var(--warn-ink);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  font-size: 13.5px;
+}
+.paddock-banner.show { display: block; }
+.paddock-banner b { display: block; font-size: 14.5px; margin-bottom: 2px; }
+
+/* ---------- 予想印サマリー ---------- */
+.marks-strip { display: flex; gap: 6px; flex-wrap: wrap; }
+.mark-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 13px;
+}
+.mark-chip .m { font-weight: 700; }
+
+/* ---------- 並び替え ---------- */
+.toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+.toolbar .label { font-size: 12px; color: var(--text-muted); }
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface-1);
+}
+.seg button {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 7px 12px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] {
+  background: var(--series-1);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* ---------- 馬カード ---------- */
+.horse {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 8px;
+}
+.horse-row { display: flex; align-items: center; gap: 10px; }
+.mark {
+  flex: 0 0 26px;
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+}
+.waku {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1px solid var(--border);
+}
+.horse-main { flex: 1 1 auto; min-width: 0; }
+.horse-name { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.horse-sub { font-size: 12px; color: var(--text-secondary); }
+.horse-odds { flex: 0 0 auto; text-align: right; font-size: 12px; color: var(--text-secondary); }
+.horse-odds b { display: block; font-size: 15px; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+
+/* スコアバー（チャート本体） */
+.scorebar { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
+.scorebar .track {
+  flex: 1 1 auto;
+  height: 14px;
+  background: var(--series-1-track);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.scorebar .fill {
+  height: 100%;
+  background: var(--series-1);
+  border-radius: 0 4px 4px 0;   /* データ端のみ丸める・基線側は直角 */
+  transition: width .25s ease;
+}
+.scorebar .val {
+  flex: 0 0 52px;
+  text-align: right;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.scorebar .delta { font-size: 11.5px; font-weight: 600; margin-left: 2px; }
+.delta.up   { color: var(--delta-good); }
+.delta.down { color: var(--delta-bad); }
+
+/* パドック入力 */
+.paddock-toggle {
+  margin-top: 9px;
+  width: 100%;
+  border: 1px dashed var(--baseline);
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 8px;
+  padding: 7px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.paddock-toggle.has-data { border-style: solid; color: var(--text-primary); font-weight: 600; }
+.paddock-panel { display: none; margin-top: 10px; border-top: 1px solid var(--grid); padding-top: 10px; }
+.paddock-panel.open { display: block; }
+.pd-item { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.pd-item .pd-label { flex: 0 0 58px; font-size: 12.5px; color: var(--text-secondary); }
+.pd-scale { display: flex; flex: 1 1 auto; gap: 4px; }
+.pd-scale button {
+  flex: 1 1 0;
+  min-height: 34px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 7px;
+  font-size: 12.5px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.pd-scale button[aria-pressed="true"] {
+  background: var(--series-1);
+  border-color: var(--series-1);
+  color: #ffffff;
+  font-weight: 700;
+}
+.pd-clear {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 4px 0;
+}
+
+/* ---------- テーブル表示 ---------- */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; white-space: nowrap; }
+th, td { padding: 7px 9px; text-align: right; font-variant-numeric: tabular-nums; }
+th { color: var(--text-muted); font-weight: 600; border-bottom: 1px solid var(--baseline); }
+td { border-bottom: 1px solid var(--grid); }
+th:first-child, td:first-child,
+th:nth-child(2), td:nth-child(2) { text-align: left; }
+td.total { font-weight: 700; }
+
+/* ---------- フッター ---------- */
+footer { font-size: 11.5px; color: var(--text-muted); padding: 8px 2px 0; }
+footer p { margin-bottom: 6px; }
+
+h2.section { font-size: 13px; color: var(--text-muted); font-weight: 600; margin: 16px 0 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🏇 horseWin<span class="sub">競馬予想ダッシュボード</span></h1>
+    <div id="clock"></div>
+  </header>
+
+  <nav class="race-tabs" id="raceTabs" role="tablist" aria-label="レース選択"></nav>
+
+  <section class="card" id="raceInfo"></section>
+
+  <div class="paddock-banner" id="paddockBanner">
+    <b>🐴 パドックモード（発走まで45分以内）</b>
+    各馬の「パドック評価を入力」から気配を記録すると、予想スコアに即時反映されます。
+  </div>
+
+  <section class="card">
+    <div class="label" style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">予想印</div>
+    <div class="marks-strip" id="marksStrip"></div>
+  </section>
+
+  <div class="toolbar">
+    <span class="label">並び順</span>
+    <div class="seg" id="sortSeg" role="group" aria-label="並び順">
+      <button data-sort="score" aria-pressed="true">スコア順</button>
+      <button data-sort="num" aria-pressed="false">馬番順</button>
+    </div>
+    <div class="seg" id="viewSeg" role="group" aria-label="表示形式" style="margin-left:auto;">
+      <button data-view="cards" aria-pressed="true">カード</button>
+      <button data-view="table" aria-pressed="false">テーブル</button>
+    </div>
+  </div>
+
+  <section id="horseList"></section>
+
+  <section class="card table-wrap" id="tableView" style="display:none;"></section>
+
+  <footer>
+    <p id="updatedNote"></p>
+    <p>スコア = 近走・スピード・コース/距離/馬場適性・騎手・調教の重み付き合計（100点満点）＋ パドック評価（最大±10点）。</p>
+    <p>パドック評価はこの端末のブラウザにのみ保存されます。レースデータの更新は <code>data.js</code> を編集して git push してください。</p>
+  </footer>
+</div>
+
+<script src="data.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- 定数 ---------- */
+  var WEIGHTS = { form: 0.22, speed: 0.22, course: 0.12, dist: 0.12, going: 0.10, jockey: 0.12, train: 0.10 };
+  var FACTOR_LABELS = { form: "近走", speed: "スピード", course: "コース", dist: "距離", going: "馬場", jockey: "騎手", train: "調教" };
+  var PADDOCK_ITEMS = [
+    { key: "coat",   label: "毛づや" },
+    { key: "gait",   label: "歩様" },
+    { key: "temper", label: "気配" },
+    { key: "body",   label: "馬体" }
+  ];
+  var PADDOCK_UNIT = 1.25;           /* 4項目 × ±2 × 1.25 = 最大±10点 */
+  var PADDOCK_WINDOW_MIN = 45;       /* 発走何分前からパドックモードにするか */
+  var MARKS = ["◎", "○", "▲", "△", "△"];
+  /* JRA 枠番色（ドメイン固有の識別色。文字色は地色の明度で選択） */
+  var WAKU = [
+    null,
+    { bg: "#ffffff", ink: "#0b0b0b" }, { bg: "#222222", ink: "#ffffff" },
+    { bg: "#d03b3b", ink: "#ffffff" }, { bg: "#2a78d6", ink: "#ffffff" },
+    { bg: "#f5d327", ink: "#0b0b0b" }, { bg: "#0c8a4d", ink: "#ffffff" },
+    { bg: "#eb6834", ink: "#ffffff" }, { bg: "#f0a3c0", ink: "#0b0b0b" }
+  ];
+
+  var races = (window.RACE_DATA && window.RACE_DATA.races) || [];
+  var state = { raceId: null, sort: "score", view: "cards", openPanels: {} };
+
+  /* ---------- ユーティリティ ---------- */
+  function $(id) { return document.getElementById(id); }
+  function postDate(race) { return new Date(race.date + "T" + race.postTime + ":00+09:00"); }
+  function currentRace() {
+    for (var i = 0; i < races.length; i++) if (races[i].id === state.raceId) return races[i];
+    return races[0] || null;
+  }
+  function frameOf(num, total) {
+    /* 簡易枠番計算（8枠制・後ろ詰め） */
+    if (total <= 8) return num;
+    var over = total - 8;
+    var boundary = 8 - over;
+    if (num <= boundary) return num;
+    return boundary + Math.ceil((num - boundary) / 2);
+  }
+
+  /* ---------- パドック評価の保存/読込 ---------- */
+  function pdKey(raceId) { return "horsewin:paddock:" + raceId; }
+  function loadPaddock(raceId) {
+    try { return JSON.parse(localStorage.getItem(pdKey(raceId))) || {}; }
+    catch (e) { return {}; }
+  }
+  function savePaddock(raceId, data) {
+    try { localStorage.setItem(pdKey(raceId), JSON.stringify(data)); } catch (e) {}
+  }
+
+  /* ---------- スコア計算 ---------- */
+  function baseScore(horse) {
+    var s = 0;
+    for (var k in WEIGHTS) s += (horse.factors[k] || 0) * WEIGHTS[k];
+    return Math.round(s * 10) / 10;
+  }
+  function paddockAdj(pd) {
+    if (!pd) return 0;
+    var sum = 0, touched = false;
+    PADDOCK_ITEMS.forEach(function (it) {
+      if (typeof pd[it.key] === "number") { sum += pd[it.key]; touched = true; }
+    });
+    if (!touched) return 0;
+    return Math.round(sum * PADDOCK_UNIT * 10) / 10;
+  }
+  function scoredHorses(race) {
+    var pdAll = loadPaddock(race.id);
+    var list = race.horses.map(function (h) {
+      var base = baseScore(h);
+      var adj = paddockAdj(pdAll[h.num]);
+      return {
+        horse: h,
+        base: base,
+        adj: adj,
+        total: Math.max(0, Math.min(100, Math.round((base + adj) * 10) / 10)),
+        pd: pdAll[h.num] || null
+      };
+    });
+    var ranked = list.slice().sort(function (a, b) { return b.total - a.total || a.horse.num - b.horse.num; });
+    ranked.forEach(function (r, i) { r.rank = i + 1; r.mark = MARKS[i] || ""; });
+    return list;
+  }
+
+  /* ---------- 発走までの残り時間 ---------- */
+  function minutesToPost(race) { return (postDate(race) - Date.now()) / 60000; }
+  function countdownText(race) {
+    var m = minutesToPost(race);
+    if (m <= 0) return { text: "発走済み", done: true, paddock: false };
+    var paddock = m <= PADDOCK_WINDOW_MIN;
+    if (m < 60) return { text: "あと" + Math.ceil(m) + "分", done: false, paddock: paddock };
+    var h = Math.floor(m / 60);
+    if (h < 48) return { text: "あと" + h + "時間" + Math.floor(m % 60) + "分", done: false, paddock: false };
+    return { text: "あと" + Math.floor(h / 24) + "日", done: false, paddock: false };
+  }
+
+  /* ---------- 描画 ---------- */
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function renderTabs() {
+    $("raceTabs").innerHTML = races.map(function (r) {
+      var d = r.date.slice(5).replace("-", "/");
+      return '<button class="race-tab" role="tab" data-race="' + esc(r.id) + '" aria-selected="' +
+        (r.id === state.raceId) + '">' + d + " " + esc(r.venue) + r.raceNo + "R " + esc(r.name) + "</button>";
+    }).join("");
+  }
+
+  function renderRaceInfo(race) {
+    var cd = countdownText(race);
+    $("raceInfo").innerHTML =
+      '<div class="race-head">' +
+        '<div><div class="race-title">' + esc(race.venue) + race.raceNo + "R " + esc(race.name) + "</div>" +
+        '<div class="race-meta">' + esc(race.date) + " " + esc(race.postTime) + "発走 ・ " +
+          esc(race.course) + " ・ 馬場:" + esc(race.going) + "</div>" +
+        (race.note ? '<div class="race-note">' + esc(race.note) + "</div>" : "") + "</div>" +
+        '<div class="countdown' + (cd.done ? " done" : "") + '">発走まで<b>' + cd.text + "</b></div>" +
+      "</div>";
+    $("paddockBanner").className = "paddock-banner" + (cd.paddock ? " show" : "");
+  }
+
+  function renderMarks(list) {
+    var ranked = list.slice().sort(function (a, b) { return a.rank - b.rank; }).slice(0, MARKS.length);
+    $("marksStrip").innerHTML = ranked.map(function (r) {
+      return '<span class="mark-chip"><span class="m">' + r.mark + "</span>" +
+        r.horse.num + " " + esc(r.horse.name) + "</span>";
+    }).join("");
+  }
+
+  function renderHorses(race, list) {
+    var sorted = list.slice().sort(state.sort === "num"
+      ? function (a, b) { return a.horse.num - b.horse.num; }
+      : function (a, b) { return a.rank - b.rank; });
+    var total = race.horses.length;
+
+    $("horseList").innerHTML = sorted.map(function (r) {
+      var h = r.horse;
+      var w = WAKU[frameOf(h.num, total)] || WAKU[1];
+      var deltaHtml = r.adj !== 0
+        ? '<span class="delta ' + (r.adj > 0 ? "up" : "down") + '">' +
+          (r.adj > 0 ? "↑+" : "↓") + r.adj.toFixed(1) + "</span>"
+        : "";
+      var hasPd = !!r.pd;
+      var open = !!state.openPanels[h.num];
+      var pdRows = PADDOCK_ITEMS.map(function (it) {
+        var cur = r.pd && typeof r.pd[it.key] === "number" ? r.pd[it.key] : null;
+        var btns = [-2, -1, 0, 1, 2].map(function (v) {
+          return '<button data-pd="' + h.num + '" data-item="' + it.key + '" data-val="' + v +
+            '" aria-pressed="' + (cur === v) + '">' + (v > 0 ? "+" + v : v) + "</button>";
+        }).join("");
+        return '<div class="pd-item"><span class="pd-label">' + it.label +
+          '</span><div class="pd-scale">' + btns + "</div></div>";
+      }).join("");
+
+      return '<article class="horse">' +
+        '<div class="horse-row">' +
+          '<span class="mark">' + (r.mark || "&nbsp;") + "</span>" +
+          '<span class="waku" style="background:' + w.bg + ";color:" + w.ink + ';">' + h.num + "</span>" +
+          '<div class="horse-main"><div class="horse-name">' + esc(h.name) + "</div>" +
+          '<div class="horse-sub">' + esc(h.jockey) + " ・ " + h.weight + "kg</div></div>" +
+          '<div class="horse-odds">単勝<b>' + h.odds.toFixed(1) + "</b></div>" +
+        "</div>" +
+        '<div class="scorebar">' +
+          '<div class="track"><div class="fill" style="width:' + r.total + '%"></div></div>' +
+          '<span class="val">' + r.total.toFixed(1) + "</span>" + deltaHtml +
+        "</div>" +
+        '<button class="paddock-toggle' + (hasPd ? " has-data" : "") + '" data-toggle="' + h.num + '">' +
+          (hasPd ? "🐴 パドック評価 入力済み（" + (r.adj >= 0 ? "+" : "") + r.adj.toFixed(1) + "点）"
+                 : "パドック評価を入力") + "</button>" +
+        '<div class="paddock-panel' + (open ? " open" : "") + '">' + pdRows +
+          '<button class="pd-clear" data-clear="' + h.num + '">この馬の評価をクリア</button>' +
+        "</div>" +
+      "</article>";
+    }).join("");
+  }
+
+  function renderTable(race, list) {
+    var sorted = list.slice().sort(function (a, b) { return a.rank - b.rank; });
+    var head = "<tr><th>印/馬番</th><th>馬名</th>" +
+      Object.keys(FACTOR_LABELS).map(function (k) { return "<th>" + FACTOR_LABELS[k] + "</th>"; }).join("") +
+      "<th>基礎</th><th>パドック</th><th>総合</th></tr>";
+    var rows = sorted.map(function (r) {
+      var h = r.horse;
+      return "<tr><td>" + (r.mark || "") + " " + h.num + "</td><td>" + esc(h.name) + "</td>" +
+        Object.keys(FACTOR_LABELS).map(function (k) { return "<td>" + h.factors[k] + "</td>"; }).join("") +
+        "<td>" + r.base.toFixed(1) + "</td><td>" + (r.adj === 0 ? "－" : (r.adj > 0 ? "+" : "") + r.adj.toFixed(1)) +
+        "</td><td class='total'>" + r.total.toFixed(1) + "</td></tr>";
+    }).join("");
+    $("tableView").innerHTML = "<table>" + head + rows + "</table>";
+  }
+
+  function render() {
+    var race = currentRace();
+    if (!race) {
+      $("raceInfo").innerHTML = "レースデータがありません。data.js を編集してください。";
+      return;
+    }
+    state.raceId = race.id;
+    var list = scoredHorses(race);
+    renderTabs();
+    renderRaceInfo(race);
+    renderMarks(list);
+    renderHorses(race, list);
+    renderTable(race, list);
+    $("horseList").style.display = state.view === "cards" ? "" : "none";
+    $("tableView").style.display = state.view === "table" ? "" : "none";
+  }
+
+  /* ---------- イベント ---------- */
+  $("raceTabs").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-race]");
+    if (!b) return;
+    state.raceId = b.getAttribute("data-race");
+    state.openPanels = {};
+    render();
+  });
+
+  $("sortSeg").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-sort]");
+    if (!b) return;
+    state.sort = b.getAttribute("data-sort");
+    this.querySelectorAll("button").forEach(function (x) {
+      x.setAttribute("aria-pressed", x === b ? "true" : "false");
+    });
+    render();
+  });
+
+  $("viewSeg").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-view]");
+    if (!b) return;
+    state.view = b.getAttribute("data-view");
+    this.querySelectorAll("button").forEach(function (x) {
+      x.setAttribute("aria-pressed", x === b ? "true" : "false");
+    });
+    render();
+  });
+
+  $("horseList").addEventListener("click", function (e) {
+    var t = e.target.closest("[data-toggle]");
+    if (t) {
+      var n = t.getAttribute("data-toggle");
+      state.openPanels[n] = !state.openPanels[n];
+      render();
+      return;
+    }
+    var c = e.target.closest("[data-clear]");
+    if (c) {
+      var race = currentRace();
+      var pdAll = loadPaddock(race.id);
+      delete pdAll[c.getAttribute("data-clear")];
+      savePaddock(race.id, pdAll);
+      render();
+      return;
+    }
+    var p = e.target.closest("[data-pd]");
+    if (p) {
+      var race2 = currentRace();
+      var num = p.getAttribute("data-pd");
+      var item = p.getAttribute("data-item");
+      var val = parseInt(p.getAttribute("data-val"), 10);
+      var all = loadPaddock(race2.id);
+      all[num] = all[num] || {};
+      if (all[num][item] === val) delete all[num][item];   /* 同じ値をタップで解除 */
+      else all[num][item] = val;
+      if (Object.keys(all[num]).length === 0) delete all[num];
+      savePaddock(race2.id, all);
+      state.openPanels[num] = true;
+      render();
+    }
+  });
+
+  /* ---------- 時計とカウントダウン ---------- */
+  function tickClock() {
+    var d = new Date();
+    $("clock").textContent = d.toLocaleDateString("ja-JP", { month: "numeric", day: "numeric", weekday: "short" }) +
+      " " + d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+  setInterval(tickClock, 1000);
+  setInterval(function () {
+    var race = currentRace();
+    if (race) renderRaceInfo(race);
+  }, 30000);
+
+  /* ---------- 初期化：直近の未発走レースを自動選択 ---------- */
+  var upcoming = races.slice().sort(function (a, b) { return postDate(a) - postDate(b); })
+    .filter(function (r) { return minutesToPost(r) > -10; });
+  state.raceId = (upcoming[0] || races[0] || {}).id || null;
+
+  $("updatedNote").textContent = "データ更新日: " + ((window.RACE_DATA && window.RACE_DATA.updated) || "-") +
+    "（サンプルデータ。実際のレース情報は data.js を編集して反映してください）";
+
+  tickClock();
+  render();
+})();
+</script>
+</body>
+</html>
